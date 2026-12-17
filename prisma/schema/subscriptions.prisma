@@ -1,0 +1,55 @@
+enum SubscriptionStatus {
+  opted_in
+  trialing
+  active
+}
+
+model WorkspacePseudo {
+  id                 String              @id @default(cuid())
+  userId             String              @unique
+  user               User                @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  businessId         String?             @unique
+  business           Business?           @relation(fields: [businessId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  pseudo             String              @unique @db.VarChar(63)
+  planKey            ReferralPlan
+  billingMode        ReferralBillingMode
+  status             SubscriptionStatus  @default(opted_in)
+  dedicatedWorkspace DedicatedWorkspace?
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model DedicatedWorkspace {
+  id                String                       @id @default(cuid())
+  workspacePseudoId String                       @unique
+  workspacePseudo   WorkspacePseudo              @relation(fields: [workspacePseudoId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  businessId        String                       @unique
+  business          Business                     @relation(fields: [businessId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  displayName       String                       @db.VarChar(100)
+  tagline           String?                      @db.VarChar(240)
+  themeColor        String                       @default("#0f1f3d") @db.VarChar(7)
+  layoutStyle       String                       @default("split") @db.VarChar(24)
+  enabledModules    String[]                     @default(["inventory", "tasks", "team"])
+  landingModule     String                       @default("inventory") @db.VarChar(32)
+  announcement      String?                      @db.VarChar(280)
+  showMetrics       Boolean                      @default(true)
+  allowedEmployees  DedicatedWorkspaceEmployee[]
+  createdAt         DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                     @updatedAt @db.Timestamptz(3)
+}
+
+model DedicatedWorkspaceEmployee {
+  workspaceId   String
+  workspace     DedicatedWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  businessId    String
+  employeeId    String
+  employee      BusinessEmployee   @relation(fields: [businessId, employeeId], references: [businessId, id], onDelete: Cascade, onUpdate: Cascade)
+  workspaceRole String             @default("operator") @db.VarChar(40)
+  canEdit       Boolean            @default(false)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@id([workspaceId, employeeId])
+  @@index([businessId, employeeId])
+}

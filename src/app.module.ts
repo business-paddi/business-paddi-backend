@@ -1,4 +1,5 @@
 import { PayrollPaymentModule } from './payroll/payments/payroll-payment.module';
+import { AdminModule } from './admin/admin.module';
 import { BanksModule } from './banks/banks.module';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
@@ -22,11 +23,14 @@ import { ContactModule } from './public-contact/contact.module';
 import { PayrollModule } from './payroll/payroll.module';
 import { PolicyModule } from './policies/policy.module';
 import { ReferralsModule } from './referrals/referrals.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 
 @Module({
   imports: [
+    AdminModule,
     PayrollPaymentModule,
     BanksModule,
+    SubscriptionsModule,
     ReferralsModule,
     PolicyModule,
     PayrollModule,

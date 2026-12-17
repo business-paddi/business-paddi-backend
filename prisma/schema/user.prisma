@@ -1,4 +1,6 @@
 model User {
+  workspacePseudo WorkspacePseudo?
+  platformAdminGrant PlatformAdminGrant?
   referralCode ReferralCode?
   referralCustomer ReferralCustomer?
   planSelection PlanSelection?
@@ -29,6 +31,8 @@ model User {
   reviewedBusinessMembers      BusinessMember[] @relation("MemberApprovalReviewer")
   businessCreationRequests    BusinessCreationRequest[]
   notifications               UserNotification[]
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model UserNotification {

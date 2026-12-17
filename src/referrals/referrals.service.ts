@@ -177,124 +177,142 @@ export class ReferralsService {
     )
       throw new BadRequestException('Referral code has invalid syntax.');
     await this.rate('referral-plan-selection', userId, 30, 60);
-    const result = await this.prisma.$transaction(async (db) => {
-      await this.verified(db, userId, true);
-      const existingCustomer = await db.referralCustomer.findUnique({
-        where: { ownerUserId: userId },
-      });
-      if (existingCustomer)
-        await db.$queryRaw`SELECT "id" FROM "ReferralCustomer" WHERE "id" = ${existingCustomer.id} FOR UPDATE`;
-      let attribution = existingCustomer
-        ? await db.referralAttribution.findUnique({
-            where: { customerId: existingCustomer.id },
-          })
-        : null;
-      let code: Awaited<ReturnType<typeof db.referralCode.findUnique>> = null;
-      if (input.referralCode !== undefined) {
-        const hash = referralHash(input.referralCode);
-        await db.$queryRaw`SELECT "id" FROM "ReferralCode" WHERE "tokenHash" = ${hash} FOR SHARE`;
-        code = await db.referralCode.findUnique({ where: { tokenHash: hash } });
-        const reason =
-          !code || code.status !== 'active'
-            ? 'invalid_or_disabled'
-            : code.ownerUserId === userId
-              ? 'self_referral'
-              : attribution && attribution.referralCodeId !== code.id
-                ? 'conflicting_attribution'
-                : !attribution &&
-                    (existingCustomer?.firstPaidPaymentKey ||
-                      existingCustomer?.eligibility === 'ineligible')
-                  ? 'prior_payment'
-                  : null;
-        if (reason) {
-          await recordReferralAudit(db, {
-            eventType: 'referral.attribution_rejected',
-            actorUserId: userId,
-            subjectUserId: userId,
-            referredUserId: userId,
-            customerId: existingCustomer?.id,
-            requestId,
-            metadata: { reason },
-          });
-          return { conflict: reason } as const;
-        }
-      }
-      const customer =
-        existingCustomer ??
-        (await db.referralCustomer.create({ data: { ownerUserId: userId } }));
-      if (code && !attribution) {
-        attribution = await db.referralAttribution.create({
-          data: {
-            referralCodeId: code.id,
-            referrerUserId: code.ownerUserId,
-            referredUserId: userId,
-            customerId: customer.id,
-          },
+    const result = await this.prisma.$transaction(
+      (db) => this.selectPlanInTransaction(db, userId, input, requestId),
+      REFERRAL_TX,
+    );
+    if ('conflict' in result && result.conflict)
+      throw new ConflictException(
+        ReferralsService.attributionConflictMessage(result.conflict),
+      );
+    return result as { selectionId: string; nextPath: '/dashboard/business' };
+  }
+  static attributionConflictMessage(
+    conflict:
+      | 'invalid_or_disabled'
+      | 'self_referral'
+      | 'conflicting_attribution'
+      | 'prior_payment',
+  ) {
+    return conflict === 'self_referral'
+      ? 'You cannot use your own referral code.'
+      : conflict === 'conflicting_attribution'
+        ? 'This account already has a different referrer.'
+        : conflict === 'prior_payment'
+          ? 'This customer is not eligible for a new referral attribution.'
+          : 'This referral code is invalid or disabled.';
+  }
+  async selectPlanInTransaction(
+    db: Prisma.TransactionClient,
+    userId: string,
+    input: PlanSelectionDto,
+    requestId?: string,
+  ) {
+    await this.verified(db, userId, true);
+    const existingCustomer = await db.referralCustomer.findUnique({
+      where: { ownerUserId: userId },
+    });
+    if (existingCustomer)
+      await db.$queryRaw`SELECT "id" FROM "ReferralCustomer" WHERE "id" = ${existingCustomer.id} FOR UPDATE`;
+    let attribution = existingCustomer
+      ? await db.referralAttribution.findUnique({
+          where: { customerId: existingCustomer.id },
+        })
+      : null;
+    let code: Awaited<ReturnType<typeof db.referralCode.findUnique>> = null;
+    if (input.referralCode !== undefined) {
+      const hash = referralHash(input.referralCode);
+      await db.$queryRaw`SELECT "id" FROM "ReferralCode" WHERE "tokenHash" = ${hash} FOR SHARE`;
+      code = await db.referralCode.findUnique({ where: { tokenHash: hash } });
+      const reason =
+        !code || code.status !== 'active'
+          ? 'invalid_or_disabled'
+          : code.ownerUserId === userId
+            ? 'self_referral'
+            : attribution && attribution.referralCodeId !== code.id
+              ? 'conflicting_attribution'
+              : !attribution &&
+                  (existingCustomer?.firstPaidPaymentKey ||
+                    existingCustomer?.eligibility === 'ineligible')
+                ? 'prior_payment'
+                : null;
+      if (reason) {
+        await recordReferralAudit(db, {
+          eventType: 'referral.attribution_rejected',
+          actorUserId: userId,
+          subjectUserId: userId,
+          referredUserId: userId,
+          customerId: existingCustomer?.id,
+          requestId,
+          metadata: { reason },
         });
-        for (const subjectUserId of [userId, code.ownerUserId])
-          await recordReferralAudit(db, {
-            eventType: 'referral.attribution_accepted',
-            actorUserId: userId,
-            subjectUserId,
-            referrerUserId: code.ownerUserId,
-            referredUserId: userId,
-            customerId: customer.id,
-            referralCodeId: code.id,
-            attributionId: attribution.id,
-            requestId,
-          });
+        return { conflict: reason } as const;
       }
-      const existing = await db.planSelection.findUnique({ where: { userId } });
-      if (
-        existing &&
-        existing.planKey === input.plan &&
-        existing.billingMode === input.mode &&
-        existing.referralAttributionId === (attribution?.id ?? null)
-      )
-        return {
-          selectionId: existing.id,
-          nextPath: '/dashboard/business',
-        } as const;
-      const selection = await db.planSelection.upsert({
-        where: { userId },
-        create: {
-          userId,
+    }
+    const customer =
+      existingCustomer ??
+      (await db.referralCustomer.create({ data: { ownerUserId: userId } }));
+    if (code && !attribution) {
+      attribution = await db.referralAttribution.create({
+        data: {
+          referralCodeId: code.id,
+          referrerUserId: code.ownerUserId,
+          referredUserId: userId,
           customerId: customer.id,
-          planKey: input.plan,
-          billingMode: input.mode,
-          referralAttributionId: attribution?.id,
-        },
-        update: {
-          planKey: input.plan,
-          billingMode: input.mode,
-          referralAttributionId: attribution?.id ?? null,
         },
       });
-      await recordReferralAudit(db, {
-        eventType: 'referral.plan_selected',
-        actorUserId: userId,
-        subjectUserId: userId,
-        customerId: customer.id,
-        attributionId: attribution?.id,
-        requestId,
-        metadata: { plan: input.plan, mode: input.mode },
-      });
+      for (const subjectUserId of [userId, code.ownerUserId])
+        await recordReferralAudit(db, {
+          eventType: 'referral.attribution_accepted',
+          actorUserId: userId,
+          subjectUserId,
+          referrerUserId: code.ownerUserId,
+          referredUserId: userId,
+          customerId: customer.id,
+          referralCodeId: code.id,
+          attributionId: attribution.id,
+          requestId,
+        });
+    }
+    const existing = await db.planSelection.findUnique({ where: { userId } });
+    if (
+      existing &&
+      existing.planKey === input.plan &&
+      existing.billingMode === input.mode &&
+      existing.referralAttributionId === (attribution?.id ?? null)
+    )
       return {
-        selectionId: selection.id,
+        selectionId: existing.id,
         nextPath: '/dashboard/business',
       } as const;
-    }, REFERRAL_TX);
-    if ('conflict' in result)
-      throw new ConflictException(
-        result.conflict === 'self_referral'
-          ? 'You cannot use your own referral code.'
-          : result.conflict === 'conflicting_attribution'
-            ? 'This account already has a different referrer.'
-            : result.conflict === 'prior_payment'
-              ? 'This customer is not eligible for a new referral attribution.'
-              : 'This referral code is invalid or disabled.',
-      );
-    return result;
+    const selection = await db.planSelection.upsert({
+      where: { userId },
+      create: {
+        userId,
+        customerId: customer.id,
+        planKey: input.plan,
+        billingMode: input.mode,
+        referralAttributionId: attribution?.id,
+      },
+      update: {
+        planKey: input.plan,
+        billingMode: input.mode,
+        referralAttributionId: attribution?.id ?? null,
+      },
+    });
+    await recordReferralAudit(db, {
+      eventType: 'referral.plan_selected',
+      actorUserId: userId,
+      subjectUserId: userId,
+      customerId: customer.id,
+      attributionId: attribution?.id,
+      requestId,
+      metadata: { plan: input.plan, mode: input.mode },
+    });
+    return {
+      selectionId: selection.id,
+      nextPath: '/dashboard/business',
+    } as const;
   }
   async earnings(userId: string, cursor?: string) {
     await this.verified(this.prisma, userId);

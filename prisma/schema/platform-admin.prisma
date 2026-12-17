@@ -1,0 +1,8 @@
+// Platform authorization is independent of every business Role/BusinessMember.
+model PlatformAdminGrant {
+  userId    String @id
+  user      User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  grantedAt DateTime @default(now()) @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  reason    String @db.VarChar(500)
+}

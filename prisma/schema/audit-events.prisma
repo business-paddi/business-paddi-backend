@@ -33,6 +33,7 @@ model AuditEvent {
   @@index([requestId])
   @@index([userSessionId])
   @@index([createdAt])
+  @@index([createdAt(sort: Desc), eventId(sort: Desc)])
   @@index([businessId, createdAt(sort: Desc), eventId])
 }
 

@@ -1,0 +1,26 @@
+@baseUrl = http://localhost:5000
+# Use your HTTP client's existing authenticated cookie jar; do not commit cookies.
+
+### Platform access
+GET {{baseUrl}}/api/admin/access
+
+### Search every platform user
+GET {{baseUrl}}/api/admin/users?limit=30&q=david&status=active
+
+### User details (replace example ID)
+GET {{baseUrl}}/api/admin/users/user-example
+
+### All businesses
+GET {{baseUrl}}/api/admin/businesses?limit=30
+
+### Business details
+GET {{baseUrl}}/api/admin/businesses/business-example
+
+### Platform audit feed
+GET {{baseUrl}}/api/admin/audit-events?category=security&limit=30
+
+### Security summary, default last seven days
+GET {{baseUrl}}/api/admin/security/reports
+
+### Security summary for an explicit UTC period
+GET {{baseUrl}}/api/admin/security/reports?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z

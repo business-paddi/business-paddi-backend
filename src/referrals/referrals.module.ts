@@ -16,5 +16,6 @@ import { ReferralSettlementService } from './referral-settlement.service';
     ReferralAuditService,
     ReferralSettlementService,
   ],
+  exports: [ReferralsService],
 })
 export class ReferralsModule {}

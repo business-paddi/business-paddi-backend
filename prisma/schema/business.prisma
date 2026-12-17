@@ -70,6 +70,8 @@ enum PaymentStatus {
 }
 
 model Business {
+  workspacePseudo WorkspacePseudo?
+  dedicatedWorkspace DedicatedWorkspace?
   payrollPayments PayrollPayment[]
 
   referralBillingIdentity ReferralBillingIdentity?
@@ -107,6 +109,8 @@ model Business {
   invites        StaffInvite[]
   businessInvites BusinessInvite[]
   creationRequests BusinessCreationRequest[]
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model Role {
@@ -225,6 +229,7 @@ model EmployeeGroup {
 }
 
 model BusinessEmployee {
+  dedicatedWorkspaceAccess DedicatedWorkspaceEmployee[]
   policyAssignments EmployeePolicyAssignment[]
   payrollRecipients PayrollRecipient[]
   id                               String                    @id @default(cuid())

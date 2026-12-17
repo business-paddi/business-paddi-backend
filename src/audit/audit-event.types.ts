@@ -1,6 +1,10 @@
 import type { RequestLocationContext } from '../location/location.service';
 
 export const AUDIT_EVENTS = {
+  PLATFORM_ADMIN_READ: 'security.platform_admin.read',
+  PLATFORM_ADMIN_ACCESS_DENIED: 'security.platform_admin.access_denied',
+  PLATFORM_ADMIN_GRANTED: 'security.platform_admin.granted',
+  PLATFORM_ADMIN_REVOKED: 'security.platform_admin.revoked',
   ACCOUNT_REGISTERED: 'account.registered',
   ACCOUNT_PROFILE_UPDATED: 'account.profile.updated',
   ACCOUNT_PREFERENCES_UPDATED: 'account.preferences.updated',
